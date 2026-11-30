@@ -122,6 +122,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> lines;
     std::string rest;
     bool childDone = false;
+    bool doneNoted = false;
     bool copied = false;
     bool running = true;
 
@@ -131,13 +132,17 @@ int main(int argc, char** argv) {
         std::string full;
         for (const auto& l : lines) { full += l; full += '\n'; }
         full += rest;
-        SDL_SetClipboardText(full.c_str());
+        const int rc = SDL_SetClipboardText(full.c_str());
+        std::fprintf(stderr, "[nordr-gui] knaptryk — SDL_SetClipboardText rc=%d len=%zu\n", rc,
+                     full.size());
         if (FILE* f = std::fopen("/tmp/nordr-rapport.txt", "w")) {
             std::fputs(full.c_str(), f);
             std::fclose(f);
         }
         copied = true;
-        lines.push_back("[nordr-gui] kopieret til udklipsholderen ved knaptryk (/tmp/nordr-rapport.txt)");
+        lines.push_back("[nordr-gui] knaptryk: SetClipboardText rc=" + std::to_string(rc) +
+                        (rc == 0 ? " OK — rapport i udklipsholderen" : " FEJL") +
+                        " (og altid i /tmp/nordr-rapport.txt)");
     };
 
     while (running) {
@@ -174,8 +179,9 @@ int main(int argc, char** argv) {
                 ::close(fds[0]);
             }
         }
-        if (childDone && !copied) {
+        if (childDone && !doneNoted) {
             // Kun filen skrives automatisk — udklipsholderen venter på knaptryk.
+            doneNoted = true;
             std::string full;
             for (const auto& l : lines) { full += l; full += '\n'; }
             full += rest;
