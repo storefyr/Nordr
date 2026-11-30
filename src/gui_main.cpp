@@ -25,6 +25,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "scan.hpp"
+
 namespace {
 
 constexpr int kFontSize = 26;
@@ -85,7 +87,9 @@ int main(int argc, char** argv) {
     }
     if (!font) std::fprintf(stderr, "[nordr-gui] ingen DejaVu-font — tegner streger\n");
 
-    // Kør rapporten i en child og fang stdout+stderr på et pipe.
+    // Kør rapporten i en forked child (IKKE execl — sailjail begrænser exec
+    // af andre binære; fork af egen proces er tilladt) og fang stdout+stderr
+    // på et pipe.
     int fds[2];
     if (::pipe(fds) != 0) return 1;
     const pid_t pid = ::fork();
@@ -94,8 +98,8 @@ int main(int argc, char** argv) {
         ::dup2(fds[1], STDOUT_FILENO);
         ::dup2(fds[1], STDERR_FILENO);
         ::close(fds[1]);
-        ::execl("/usr/bin/nordr-kompas-diag", "nordr-kompas-diag", "rapport", nullptr);
-        ::_exit(127);
+        const int rc = nordr::runRapport();
+        ::_exit(rc);
     }
     ::close(fds[1]);
     ::fcntl(fds[0], F_SETFL, O_NONBLOCK);

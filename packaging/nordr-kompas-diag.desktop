@@ -8,3 +8,9 @@ Icon=nordr-kompas-diag
 Terminal=false
 Categories=Utility;Development;
 StartupNotify=false
+# Sailjail: sensord (kompas) kører på systembussen — kræver Sensors-rettighed
+# (ikke Location). Første klik kan spørge om godkendelse af rettigheden.
+[X-Sailjail]
+Permissions=Sensors
+OrganizationName=org.storefyr
+ApplicationName=NordrKompasdiagnostik

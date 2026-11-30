@@ -15,8 +15,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_executable(nordr-kompas-diag
-  src/main.cpp
+set(NORDR_CORE_SOURCES
   src/source.cpp
   src/guard.cpp
   src/diag.cpp
@@ -26,6 +25,8 @@ add_executable(nordr-kompas-diag
   src/scan.cpp
   src/live.cpp
 )
+
+add_executable(nordr-kompas-diag src/main.cpp ${NORDR_CORE_SOURCES})
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(nordr-kompas-diag PRIVATE -Wall -Wextra -Wpedantic)
@@ -83,12 +84,12 @@ elseif(SDL2_INCLUDE_DIR AND SDL2_LIBRARY)
 endif()
 
 if(NORDR_SDL2_INC AND NORDR_SDL2_LIBS AND SDL2TTF_INCLUDE_DIR AND SDL2TTF_LIBRARY)
-  add_executable(nordr-kompas-diag-gui src/gui_main.cpp)
-  target_include_directories(nordr-kompas-diag-gui PRIVATE ${NORDR_SDL2_INC} ${SDL2TTF_INCLUDE_DIR})
+  add_executable(nordr-kompas-diag-gui src/gui_main.cpp ${NORDR_CORE_SOURCES})
+  target_include_directories(nordr-kompas-diag-gui PRIVATE src ${NORDR_SDL2_INC} ${SDL2TTF_INCLUDE_DIR})
   if(NORDR_SDL2_LIBDIRS)
     target_link_directories(nordr-kompas-diag-gui PRIVATE ${NORDR_SDL2_LIBDIRS})
   endif()
-  target_link_libraries(nordr-kompas-diag-gui PRIVATE ${NORDR_SDL2_LIBS} ${SDL2TTF_LIBRARY})
+  target_link_libraries(nordr-kompas-diag-gui PRIVATE ${NORDR_SDL2_LIBS} ${SDL2TTF_LIBRARY} ${CMAKE_DL_LIBS})
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(nordr-kompas-diag-gui PRIVATE -Wall -Wextra)
   endif()
