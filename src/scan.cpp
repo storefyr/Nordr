@@ -9,8 +9,10 @@
 #include <vector>
 
 #include "common.hpp"
+#include "diag.hpp"
 #include "evdev.hpp"
 #include "iio.hpp"
+#include "live.hpp"
 #include "sensord.hpp"
 
 namespace nordr {
@@ -134,6 +136,86 @@ int runScan(const std::string& logPath) {
         log("INFO", "scan-rapport også gemt i " + logPath);
     }
     return any ? 0 : 1;
+}
+
+namespace {
+
+// Udskriv kun de interessante linjer af en sensord-scan-rapport:
+// service/ListNames/manager altid; node= kun for kompas/accel-noder, og kun
+// deres tilhørende API/prop-linjer.
+void printCompactDbus(const std::string& report) {
+    bool interesting = false;
+    size_t pos = 0;
+    while (pos < report.size()) {
+        const size_t nl = report.find('\n', pos);
+        const std::string line =
+            report.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+        pos = (nl == std::string::npos) ? report.size() : nl + 1;
+        if (line.empty()) continue;
+        if (line.rfind("service=", 0) == 0 || line.rfind("ListNames", 0) == 0 ||
+            line.rfind("manager=", 0) == 0) {
+            scanLog("[dbus] " + line);
+            continue;
+        }
+        if (line.rfind("node=", 0) == 0) {
+            interesting = containsNoCase(line, "magnetometer") || containsNoCase(line, "compass") ||
+                          containsNoCase(line, "magnetic") || containsNoCase(line, "orientation") ||
+                          containsNoCase(line, "accel");
+            if (interesting) scanLog("[dbus] " + line);
+            continue;
+        }
+        if (interesting && line.rfind("  ", 0) == 0) scanLog("[dbus] " + line);
+    }
+}
+
+}  // namespace
+
+int runRapport() {
+    scanLog("== Nordr rapport (kompakt) ==");
+    const bool st = runSelfTest();
+    scanLog(std::string("selftest=") + (st ? "OK" : "FEJL"));
+
+    // Fuld scan gemmes i filen; kun det kompakte udskrives.
+    const std::string full = sensordScanReport(10000);
+    if (FILE* f = std::fopen("/tmp/nordr-scan.txt", "w")) {
+        std::fputs(full.c_str(), f);
+        std::fclose(f);
+    }
+    scanLog("miljø: uid=" + std::to_string(::getuid()) +
+            " systembus_socket=" + std::string(exists("/run/dbus/system_bus_socket") ? "ja" : "NEJ"));
+    if (full.empty())
+        scanLog("[dbus] (ingen rapport — timeout/utilgængelig)");
+    else
+        printCompactDbus(full);
+
+    const auto mags = scanIio("in_mag", "");
+    if (mags.empty())
+        scanLog("iio in_mag: ingen (sailjail?)");
+    else
+        for (const IioDeviceInfo& d : mags)
+            scanLog("iio in_mag: " + d.dir + " name=\"" + d.name + "\" scale=" +
+                    std::to_string(d.scale));
+    for (const EvdevInfo& e : scanEvdev())
+        if (e.magLike && e.hasAbsXyz) scanLog("evdev mag: " + e.path + " \"" + e.name + "\"");
+
+    scanLog("== live 3s ==");
+    LiveOpts lo;
+    lo.source = "auto";
+    lo.duration = 3.0;
+    lo.printHz = 1.0;
+    lo.logPath = "/tmp/nordr-live.txt";
+    runLive(lo);
+
+    scanLog("== calibrate 5s (bevæg telefonen!) ==");
+    LiveOpts co;
+    co.source = "auto";
+    co.duration = 5.0;
+    runCalibrate(co);
+
+    scanLog("== næste skridt ==");
+    scanLog("Peg toppen mod magnetisk nord, kør live, læs tilt; sæt NORDR_HEADING_OFFSET=(360-tilt) mod 360.");
+    scanLog("Fulde logs på enheden: /tmp/nordr-scan.txt /tmp/nordr-live.txt");
+    return st ? 0 : 1;
 }
 
 }  // namespace nordr

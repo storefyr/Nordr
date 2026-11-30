@@ -9,7 +9,7 @@
 %define debug_package %{nil}
 
 Name:           nordr
-Version:        0.1.4
+Version:        0.1.5
 Release:        1
 Summary:        Kompasdiagnostik (magnetometer) til Jolla Phone 2026 / Sailfish OS
 License:        GPL-3.0-or-later

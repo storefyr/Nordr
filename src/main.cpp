@@ -32,6 +32,7 @@ void usage() {
                  "Nordr — kompasdiagnostik til Jolla Phone 2026\n"
                  "Brug:\n"
                  "  nordr-kompas-diag scan [--log STI]\n"
+                 "  nordr-kompas-diag rapport        # kompakt rapport (fulde logs i /tmp)\n"
                  "  nordr-kompas-diag live [--source auto|sensord|iio|evdev|file:STI]\n"
                  "                         [--accel-source auto|sensord|iio|none]\n"
                  "                         [--device /dev/input/eventN] [--loop]\n"
@@ -54,6 +55,7 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
 
     if (cmd == "selftest") return nordr::runSelfTest() ? 0 : 1;
+    if (cmd == "rapport") return nordr::runRapport();
     if (cmd == "scan") {
         std::string logPath;
         for (int i = 2; i < argc; ++i) {

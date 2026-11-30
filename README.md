@@ -58,6 +58,7 @@ Udviklerværktøjer).
 # virker ikke i scripts) og verificerer bagefter med `rpm -q` — ved fejl står
 # der en manuel fallback-kommando.
 
+nordr-kompas-diag rapport                                 # kompakt rapport (fulde logs i /tmp)
 nordr-kompas-diag scan                                    # hvad findes der?
 nordr-kompas-diag scan --log /tmp/nordr-scan-rapport.txt  # gem også rapporten i en fil
 nordr-kompas-diag live --source auto --duration 15        # rå data, auto-kilde
@@ -124,7 +125,7 @@ RPM_BUILD_CMAKE_ARGS="-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/aarch64-cross.toolchain.
   ./tools/build_rpm.sh                          # version læses fra rpm/nordr.spec
 
 # Med Sailfish SDK:
-./tools/build_rpm.sh 0.1.4 SailfishOS-latest-aarch64
+./tools/build_rpm.sh 0.1.5 SailfishOS-latest-aarch64
 ```
 
 CI (`.github/workflows/build-rpm.yml`) gør det samme automatisk ved hver

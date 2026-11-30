@@ -8,18 +8,9 @@ echo "=============================================================="
 echo " Nordr kompasdiagnostik — $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=============================================================="
 echo
-echo "--- [1/4] selftest (syntetisk, ingen hardware) ---"
-nordr-kompas-diag selftest
+# Kompakt rapport på skærmen; fulde logs gemmes på enheden i /tmp.
+nordr-kompas-diag rapport
 echo
-echo "--- [2/4] scan (inventar af alle kompas-veje) ---"
-nordr-kompas-diag scan --log /tmp/nordr-scan.txt
-echo
-echo "--- [3/4] live 10 s (auto-kilde: sensord -> iio -> evdev) ---"
-nordr-kompas-diag live --source auto --duration 10 --log /tmp/nordr-live.txt
-echo
-echo "--- [4/4] calibrate 15 s — BEVÆG telefonen i 8-tal mens den kører! ---"
-nordr-kompas-diag calibrate --source auto --duration 15
-echo
-echo "Færdig. Logs på enheden: /tmp/nordr-scan.txt /tmp/nordr-live.txt"
+echo "Færdig. Fulde logs på enheden: /tmp/nordr-scan.txt /tmp/nordr-live.txt"
 echo "Tryk Enter for at lukke."
 read x
