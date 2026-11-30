@@ -45,6 +45,10 @@ std::vector<std::string> splitLines(const std::string& buf, std::string& rest) {
     return out;
 }
 
+constexpr SDL_Rect buttonRect(const SDL_Surface* surf) {
+    return SDL_Rect{24, surf->h - 110, surf->w - 48, 56};
+}
+
 void drawText(SDL_Surface* surf, TTF_Font* font, const std::string& text, int x, int y,
               SDL_Color fg) {
     if (!font) {
@@ -118,17 +122,41 @@ int main(int argc, char** argv) {
     std::vector<std::string> lines;
     std::string rest;
     bool childDone = false;
-    bool clipboardSet = false;
+    bool copied = false;
     bool running = true;
+
+    // Kopier KUN ved eksplicit knaptryk — udklipsholderen røres aldrig af
+    // sig selv, så eksisterende indhold ikke kan blive overskrevet ved en fejl.
+    auto copyReport = [&]() {
+        std::string full;
+        for (const auto& l : lines) { full += l; full += '\n'; }
+        full += rest;
+        SDL_SetClipboardText(full.c_str());
+        if (FILE* f = std::fopen("/tmp/nordr-rapport.txt", "w")) {
+            std::fputs(full.c_str(), f);
+            std::fclose(f);
+        }
+        copied = true;
+        lines.push_back("[nordr-gui] kopieret til udklipsholderen ved knaptryk (/tmp/nordr-rapport.txt)");
+    };
+
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
             if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 surf = SDL_GetWindowSurface(win);  // genhent ved resize (som Fastgrundr)
-            // Touch/mouse IGNORERES helt — appen lukkes kun via lipsticks
-            // kant-swipe (SDL_QUIT) eller ESC. Så kan et tryk aldrig crashe
-            // eller lukke appen midt i en kørsel.
+            // Kun knappen reagerer på tryk; resten af skærmen ignoreres, og
+            // appen lukkes kun via lipsticks kant-swipe (SDL_QUIT) eller ESC.
+            if (ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_FINGERDOWN) {
+                int tx = 0, ty = 0;
+                if (ev.type == SDL_MOUSEBUTTONDOWN) { tx = ev.button.x; ty = ev.button.y; }
+                else { tx = static_cast<int>(ev.tfinger.x * surf->w);
+                       ty = static_cast<int>(ev.tfinger.y * surf->h); }
+                const SDL_Rect btn = buttonRect(surf);
+                if (tx >= btn.x && tx < btn.x + btn.w && ty >= btn.y && ty < btn.y + btn.h)
+                    copyReport();
+            }
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
         }
         struct pollfd pfd { fds[0], POLLIN, 0 };
@@ -146,21 +174,16 @@ int main(int argc, char** argv) {
                 ::close(fds[0]);
             }
         }
-        if (childDone && !clipboardSet) {
-            clipboardSet = true;
-            // Hele rapporten på udklipsholderen (Wayland-clipboard) + i en fil,
-            // så den kan indsættes i chat uden manuel indtastning. Appen skal
-            // blive kørende for at eje udklipsholderen — den gør den, til
-            // kant-swipe lukker.
+        if (childDone && !copied) {
+            // Kun filen skrives automatisk — udklipsholderen venter på knaptryk.
             std::string full;
             for (const auto& l : lines) { full += l; full += '\n'; }
             full += rest;
-            SDL_SetClipboardText(full.c_str());
             if (FILE* f = std::fopen("/tmp/nordr-rapport.txt", "w")) {
                 std::fputs(full.c_str(), f);
                 std::fclose(f);
             }
-            lines.push_back("[nordr-gui] rapport kopieret til udklipsholderen (/tmp/nordr-rapport.txt)");
+            lines.push_back("[nordr-gui] rapport færdig — tryk KOPIER RAPPORT for at kopiere");
         }
         // (child høstes efter løkken — se nedenfor)
 
@@ -172,7 +195,7 @@ int main(int argc, char** argv) {
         drawText(surf, font, "Nordr kompasdiagnostik", 24, 16, fg);
         SDL_Rect sep{24, 16 + lineH + 4, surf->w - 48, 2};
         SDL_FillRect(surf, &sep, SDL_MapRGB(surf->format, 0x3E, 0x5A, 0x78));
-        const int maxLines = (surf->h - 120) / lineH;
+        const int maxLines = (surf->h - 210) / lineH;
         size_t begin = lines.size() > static_cast<size_t>(maxLines)
                            ? lines.size() - static_cast<size_t>(maxLines)
                            : 0;
@@ -184,8 +207,13 @@ int main(int argc, char** argv) {
             y += lineH;
         }
         drawText(surf, font,
-                 childDone ? "Færdig — rapport i udklipsholder; luk med kant-swipe" : "Kører diagnostik ...",
-                 24, surf->h - 48, SDL_Color{0x8D, 0xA9, 0xC4, 255});
+                 childDone ? "Færdig — luk med kant-swipe" : "Kører diagnostik ...",
+                 24, surf->h - 150, SDL_Color{0x8D, 0xA9, 0xC4, 255});
+        // Kopier-knap nederst.
+        const SDL_Rect btn = buttonRect(surf);
+        SDL_FillRect(surf, &btn, SDL_MapRGB(surf->format, copied ? 0x2E, 0x7D, 0x46 : 0xE2, 0x57, 0x4C));
+        drawText(surf, font, copied ? "KOPIERET!" : "KOPIER RAPPORT", btn.x + 20, btn.y + 14,
+                 SDL_Color{0xFF, 0xFF, 0xFF, 255});
         SDL_UpdateWindowSurface(win);
         SDL_Delay(30);
     }
