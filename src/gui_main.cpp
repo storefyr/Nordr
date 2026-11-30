@@ -15,6 +15,8 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
+#include <csignal>
 #include <cstring>
 #include <ctime>
 #include <string>
@@ -133,6 +135,76 @@ int main(int argc, char** argv) {
     bool doneNoted = false;
     bool copied = false;
     bool running = true;
+    bool holderStarted = false;
+
+    // Rapporten skrives altid til /tmp og — hvis stien er skrivbar — også til
+    // Android-containerens delte lager, så en Android-app kan nå filen.
+    auto writeAllFiles = [&](const std::string& full) -> std::string {
+        std::string ok = "/tmp/nordr-rapport.txt";
+        if (FILE* f = std::fopen("/tmp/nordr-rapport.txt", "w")) {
+            std::fputs(full.c_str(), f);
+            std::fclose(f);
+        }
+        const char* home = std::getenv("HOME");
+        if (home != nullptr) {
+            const std::string h = home;
+            const std::string p1 = h + "/android_storage/Download/nordr-rapport.txt";
+            const std::string p2 = h + "/Documents/nordr-rapport.txt";
+            if (FILE* f = std::fopen(p1.c_str(), "w")) {
+                std::fputs(full.c_str(), f);
+                std::fclose(f);
+                ok += ", " + p1;
+            }
+            if (FILE* f = std::fopen(p2.c_str(), "w")) {
+                std::fputs(full.c_str(), f);
+                std::fclose(f);
+                ok += ", " + p2;
+            }
+        }
+        if (FILE* f = std::fopen("/sdcard/Download/nordr-rapport.txt", "w")) {
+            std::fputs(full.c_str(), f);
+            std::fclose(f);
+            ok += ", /sdcard/Download/nordr-rapport.txt";
+        }
+        return ok;
+    };
+
+    // Holder-child arver samme wl-forbindelse som SDL og besvarer fortsat
+    // clipboard-forespørgsler, så udklipsholderen overlever at Nordr lukkes
+    // (ellers dør teksten når appen lukkes, og paste giver ingenting).
+    auto startClipboardHolder = [&]() {
+        if (FILE* pf = std::fopen("/tmp/nordr-udklipsholder.pid", "r")) {
+            int oldpid = 0;
+            if (std::fscanf(pf, "%d", &oldpid) == 1 && oldpid > 1) ::kill(oldpid, SIGTERM);
+            std::fclose(pf);
+        }
+        const pid_t h = ::fork();
+        if (h == 0) {
+            ::setsid();
+            const int dn = ::open("/dev/null", O_RDWR);
+            if (dn >= 0) {
+                ::dup2(dn, STDIN_FILENO);
+                ::dup2(dn, STDOUT_FILENO);
+                ::dup2(dn, STDERR_FILENO);
+                if (dn > STDERR_FILENO) ::close(dn);
+            }
+            if (!childDone) ::close(fds[0]);
+            const int secs = 900;
+            for (int i = 0; i < secs * 10; ++i) {
+                SDL_Event e;
+                while (SDL_PollEvent(&e)) {}
+                SDL_Delay(100);
+            }
+            ::_exit(0);
+        }
+        if (h > 0) {
+            holderStarted = true;
+            if (FILE* pf = std::fopen("/tmp/nordr-udklipsholder.pid", "w")) {
+                std::fprintf(pf, "%d\n", static_cast<int>(h));
+                std::fclose(pf);
+            }
+        }
+    };
 
     // Kopier KUN ved eksplicit knaptryk — udklipsholderen røres aldrig af
     // sig selv, så eksisterende indhold ikke kan blive overskrevet ved en fejl.
@@ -143,14 +215,12 @@ int main(int argc, char** argv) {
         const int rc = SDL_SetClipboardText(full.c_str());
         std::fprintf(stderr, "[nordr-gui] knaptryk — SDL_SetClipboardText rc=%d len=%zu\n", rc,
                      full.size());
-        if (FILE* f = std::fopen("/tmp/nordr-rapport.txt", "w")) {
-            std::fputs(full.c_str(), f);
-            std::fclose(f);
-        }
+        const std::string files = writeAllFiles(full);
+        if (rc == 0) startClipboardHolder();
         copied = true;
-        lines.push_back("[nordr-gui] knaptryk: SetClipboardText rc=" + std::to_string(rc) +
-                        (rc == 0 ? " OK — rapport i udklipsholderen" : " FEJL") +
-                        " (og altid i /tmp/nordr-rapport.txt)");
+        lines.push_back("[nordr-gui] knaptryk: rc=" + std::to_string(rc) +
+                        (rc == 0 ? " OK — udklipsholder holdes i live 15 min" : " FEJL") +
+                        "; fil: " + files);
     };
 
     while (running) {
@@ -188,15 +258,12 @@ int main(int argc, char** argv) {
             }
         }
         if (childDone && !doneNoted) {
-            // Kun filen skrives automatisk — udklipsholderen venter på knaptryk.
+            // Kun filerne skrives automatisk — udklipsholderen venter på knaptryk.
             doneNoted = true;
             std::string full;
             for (const auto& l : lines) { full += l; full += '\n'; }
             full += rest;
-            if (FILE* f = std::fopen("/tmp/nordr-rapport.txt", "w")) {
-                std::fputs(full.c_str(), f);
-                std::fclose(f);
-            }
+            writeAllFiles(full);
             lines.push_back("[nordr-gui] rapport færdig — tryk KOPIER RAPPORT for at kopiere");
         }
         // (child høstes efter løkken — se nedenfor)
@@ -238,6 +305,12 @@ int main(int argc, char** argv) {
     }
     int st = 0;
     ::waitpid(pid, &st, 0);
+    if (holderStarted) {
+        // Luk vinduet normalt, men behold wl-forbindelsen i live via holder-child:
+        // _exit uden SDL_Quit, så SDL ikke destruerer wl_data_source.
+        SDL_DestroyWindow(win);
+        ::_exit(0);
+    }
     if (lines.empty())
         lines.push_back("rapport gav ingen output (child exit=" +
                         std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1) + ")");
