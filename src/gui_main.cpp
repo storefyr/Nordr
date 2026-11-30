@@ -118,6 +118,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> lines;
     std::string rest;
     bool childDone = false;
+    bool clipboardSet = false;
     bool running = true;
     while (running) {
         SDL_Event ev;
@@ -145,6 +146,22 @@ int main(int argc, char** argv) {
                 ::close(fds[0]);
             }
         }
+        if (childDone && !clipboardSet) {
+            clipboardSet = true;
+            // Hele rapporten på udklipsholderen (Wayland-clipboard) + i en fil,
+            // så den kan indsættes i chat uden manuel indtastning. Appen skal
+            // blive kørende for at eje udklipsholderen — den gør den, til
+            // kant-swipe lukker.
+            std::string full;
+            for (const auto& l : lines) { full += l; full += '\n'; }
+            full += rest;
+            SDL_SetClipboardText(full.c_str());
+            if (FILE* f = std::fopen("/tmp/nordr-rapport.txt", "w")) {
+                std::fputs(full.c_str(), f);
+                std::fclose(f);
+            }
+            lines.push_back("[nordr-gui] rapport kopieret til udklipsholderen (/tmp/nordr-rapport.txt)");
+        }
         // (child høstes efter løkken — se nedenfor)
 
         // Tegn: mørk baggrund, titel, seneste linjer der kan være, fodnote.
@@ -166,7 +183,8 @@ int main(int argc, char** argv) {
             drawText(surf, font, lines[i], 24, y, bad ? red : fg);
             y += lineH;
         }
-        drawText(surf, font, childDone ? "Færdig — luk med kant-swipe" : "Kører diagnostik ...",
+        drawText(surf, font,
+                 childDone ? "Færdig — rapport i udklipsholder; luk med kant-swipe" : "Kører diagnostik ...",
                  24, surf->h - 48, SDL_Color{0x8D, 0xA9, 0xC4, 255});
         SDL_UpdateWindowSurface(win);
         SDL_Delay(30);
