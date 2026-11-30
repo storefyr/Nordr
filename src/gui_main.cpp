@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
     bool doneNoted = false;
     bool copied = false;
     bool running = true;
-    bool holderStarted = false;
+    std::time_t holdUntil = 0;  // udklipsholderen holdes i live indtil dette tidspunkt
 
     // Rapporten skrives altid til /tmp og — hvis stien er skrivbar — også til
     // Android-containerens delte lager, så en Android-app kan nå filen.
@@ -169,45 +169,11 @@ int main(int argc, char** argv) {
         return ok;
     };
 
-    // Holder-child arver samme wl-forbindelse som SDL og besvarer fortsat
-    // clipboard-forespørgsler, så udklipsholderen overlever at Nordr lukkes
-    // (ellers dør teksten når appen lukkes, og paste giver ingenting).
-    auto startClipboardHolder = [&]() {
-        if (FILE* pf = std::fopen("/tmp/nordr-udklipsholder.pid", "r")) {
-            int oldpid = 0;
-            if (std::fscanf(pf, "%d", &oldpid) == 1 && oldpid > 1) ::kill(oldpid, SIGTERM);
-            std::fclose(pf);
-        }
-        const pid_t h = ::fork();
-        if (h == 0) {
-            ::setsid();
-            const int dn = ::open("/dev/null", O_RDWR);
-            if (dn >= 0) {
-                ::dup2(dn, STDIN_FILENO);
-                ::dup2(dn, STDOUT_FILENO);
-                ::dup2(dn, STDERR_FILENO);
-                if (dn > STDERR_FILENO) ::close(dn);
-            }
-            if (!childDone) ::close(fds[0]);
-            const int secs = 900;
-            for (int i = 0; i < secs * 10; ++i) {
-                SDL_Event e;
-                while (SDL_PollEvent(&e)) {}
-                SDL_Delay(100);
-            }
-            ::_exit(0);
-        }
-        if (h > 0) {
-            holderStarted = true;
-            if (FILE* pf = std::fopen("/tmp/nordr-udklipsholder.pid", "w")) {
-                std::fprintf(pf, "%d\n", static_cast<int>(h));
-                std::fclose(pf);
-            }
-        }
-    };
-
     // Kopier KUN ved eksplicit knaptryk — udklipsholderen røres aldrig af
     // sig selv, så eksisterende indhold ikke kan blive overskrevet ved en fejl.
+    // Ved succes sættes holdUntil: når appen lukkes, lukkes kun vinduet, og
+    // processen lever videre i baggrunden og besvarer fortsat clipboard-
+    // forespørgsler (en Wayland-kilde dør først når forbindelsen lukkes).
     auto copyReport = [&]() {
         std::string full;
         for (const auto& l : lines) { full += l; full += '\n'; }
@@ -216,11 +182,12 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "[nordr-gui] knaptryk — SDL_SetClipboardText rc=%d len=%zu\n", rc,
                      full.size());
         const std::string files = writeAllFiles(full);
-        if (rc == 0) startClipboardHolder();
+        if (rc == 0) holdUntil = std::time(nullptr) + 900;
         copied = true;
         lines.push_back("[nordr-gui] knaptryk: rc=" + std::to_string(rc) +
-                        (rc == 0 ? " OK — udklipsholder holdes i live 15 min" : " FEJL") +
-                        "; fil: " + files);
+                        (rc == 0 ? " OK — udklipsholder holdes i live 15 min også efter lukning"
+                                 : " FEJL"));
+        lines.push_back("[nordr-gui] fil: " + files);
     };
 
     while (running) {
@@ -263,8 +230,9 @@ int main(int argc, char** argv) {
             std::string full;
             for (const auto& l : lines) { full += l; full += '\n'; }
             full += rest;
-            writeAllFiles(full);
+            const std::string files = writeAllFiles(full);
             lines.push_back("[nordr-gui] rapport færdig — tryk KOPIER RAPPORT for at kopiere");
+            lines.push_back("[nordr-gui] fil: " + files);
         }
         // (child høstes efter løkken — se nedenfor)
 
@@ -305,18 +273,23 @@ int main(int argc, char** argv) {
     }
     int st = 0;
     ::waitpid(pid, &st, 0);
-    if (holderStarted) {
-        // Luk vinduet normalt, men behold wl-forbindelsen i live via holder-child:
-        // _exit uden SDL_Quit, så SDL ikke destruerer wl_data_source.
-        SDL_DestroyWindow(win);
-        ::_exit(0);
-    }
     if (lines.empty())
         lines.push_back("rapport gav ingen output (child exit=" +
                         std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1) + ")");
+    if (holdUntil > std::time(nullptr)) {
+        // Luk vinduet, men behold processen (og wl-forbindelsen) i live, så
+        // udklipsholderen stadig kan pastes fra efter Nordr er "lukket".
+        SDL_DestroyWindow(win);
+        win = nullptr;
+        while (std::time(nullptr) < holdUntil) {
+            SDL_Event e;
+            while (SDL_PollEvent(&e)) {}
+            SDL_Delay(100);
+        }
+    }
     if (font) TTF_CloseFont(font);
     TTF_Quit();
-    SDL_DestroyWindow(win);
+    if (win) SDL_DestroyWindow(win);
     SDL_Quit();
     return 0;
 }
