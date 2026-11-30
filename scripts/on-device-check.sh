@@ -20,6 +20,9 @@
 # ============================================================================
 set -u
 
+# Ingen core dumps (de fylder /tmp på telefonen) — jf. Kubbi/M-lmfeida-erfaring.
+ulimit -c 0 2>/dev/null || true
+
 REPO="storefyr/Nordr"
 BRANCH="${NORDR_BRANCH:-main}"
 API="https://api.github.com/repos/${REPO}/releases/latest"
@@ -135,25 +138,36 @@ if ! fetch "$URL" "$TMP"; then
     exit 1
 fi
 if command -v devel-su >/dev/null 2>&1; then
-    rc=1
-    attempt=0
-    while [ "$attempt" -lt 2 ]; do
-        if devel-su pkcon install-local -y --allow-untrusted "$TMP"; then
-            rc=0
-            break
+    # rpm først (pkcon's polkit-auth virker ikke i scripts); pkcon som fallback.
+    install_ok=0
+    if command -v rpm >/dev/null 2>&1; then
+        if devel-su rpm -Uvh --replacepkgs "$TMP"; then
+            install_ok=1
+        else
+            echo "rpm -Uvh fejlede (exit $?) — prøver pkcon ..." >&2
         fi
-        rc=$?
-        attempt=$((attempt + 1))
-        if [ "$rc" -ne 1 ]; then
-            break
-        fi
-        echo "devel-su fejlede (exit 1) — prøv igen og tast kodeordet." >&2
-    done
-    case "$rc" in
-        0) echo "Installeret/opdateret: $(rpm -q "$PKG")" ;;
-        5) echo "Allerede nyeste version — fortsætter." ;;
-        *) echo "Advarsel: pkcon exit $rc." >&2 ;;
-    esac
+    fi
+    if [ "$install_ok" -eq 0 ]; then
+        rc=1
+        attempt=0
+        while [ "$attempt" -lt 2 ]; do
+            if [ -c /dev/tty ]; then
+                if devel-su pkcon install-local -y --allow-untrusted "$TMP" < /dev/tty; then rc=0; break; fi
+            else
+                if devel-su pkcon install-local -y --allow-untrusted "$TMP"; then rc=0; break; fi
+            fi
+            rc=$?
+            attempt=$((attempt + 1))
+            if [ "$rc" -ne 1 ]; then
+                break
+            fi
+            echo "devel-su fejlede (exit 1) — prøv igen og tast kodeordet." >&2
+        done
+        [ "$rc" -eq 0 ] && install_ok=1
+        [ "$install_ok" -eq 1 ] && echo "Installeret/opdateret: $(rpm -q "$PKG")" || echo "Advarsel: install returnerede exit $rc — verificerer med rpm -q nedenfor." >&2
+    else
+        echo "Installeret/opdateret: $(rpm -q "$PKG")"
+    fi
 else
     echo "Advarsel: devel-su ikke fundet — antager at pakken allerede er installeret." >&2
 fi

@@ -107,33 +107,53 @@ fi
 echo "[3/3] Installerer/opdaterer ${PKG} ..."
 if ! command -v devel-su >/dev/null 2>&1; then
     echo "Fejl: devel-su findes ikke — aktiver Udviklerværktøjer (Indstillinger -> Udviklerværktøjer)." >&2
-    echo "Manuel fallback: devel-su pkcon install-local -y --allow-untrusted $TMP" >&2
+    echo "Manuel fallback: devel-su rpm -Uvh --replacepkgs $TMP" >&2
     exit 1
 fi
-rc=1
-attempt=0
-while [ "$attempt" -lt 2 ]; do
-    if devel-su pkcon install-local -y --allow-untrusted "$TMP"; then
-        rc=0
-        break
+# rpm først: pkcon's polkit-auth virker ikke i scripts ("Auth failed:
+# Authentication failure"), mens `devel-su rpm -Uvh --replacepkgs` kun skal
+# bruge kodeordet én gang (--replacepkgs så samme versionsnummer også
+# overskrives). pkcon er kun fallback hvis rpm-binarien mangler.
+# (Erfaring fra Kubbi/Straumr/Sko-a.)
+install_ok=0
+if command -v rpm >/dev/null 2>&1; then
+    if devel-su rpm -Uvh --replacepkgs "$TMP"; then
+        install_ok=1
+    else
+        echo "rpm -Uvh fejlede (exit $?) — prøver pkcon som fallback ..." >&2
     fi
-    rc=$?
-    attempt=$((attempt + 1))
-    if [ "$rc" -ne 1 ]; then
-        break
-    fi
-    echo "devel-su fejlede (exit 1) — prøv igen og tast kodeordet." >&2
-done
-case "$rc" in
-    0) echo "Installeret/opdateret: $(rpm -q "$PKG")" ;;
-    5) echo "Allerede installeret i denne version — fortsætter." ;;
-    *)
-        echo "Fejl (exit $rc). Tjek at Udviklerværktøjer er aktiveret og kodeordet er sat," >&2
-        echo "og at scriptet køres direkte i terminalen (ikke via pipe)." >&2
-        echo "Manuel fallback: devel-su pkcon install-local -y --allow-untrusted $TMP" >&2
-        exit "$rc"
-        ;;
-esac
+fi
+if [ "$install_ok" -eq 0 ]; then
+    rc=1
+    attempt=0
+    while [ "$attempt" -lt 2 ]; do
+        if [ -c /dev/tty ]; then
+            if devel-su pkcon install-local -y --allow-untrusted "$TMP" < /dev/tty; then rc=0; break; fi
+        else
+            if devel-su pkcon install-local -y --allow-untrusted "$TMP"; then rc=0; break; fi
+        fi
+        rc=$?
+        attempt=$((attempt + 1))
+        if [ "$rc" -ne 1 ]; then
+            break
+        fi
+        echo "devel-su fejlede (exit 1) — prøv igen og tast kodeordet." >&2
+    done
+    [ "$rc" -eq 0 ] && install_ok=1
+fi
+# Streng verifikation: pakken SKAL være installeret i den downloadede
+# version — ellers fejler scriptet (så en mislykket auth aldrig rapporteres
+# som succes).
+WANTED_VER=$(printf '%s' "$NAME" | sed -E "s/^${PKG}-//; s/\.aarch64\.rpm$//")
+INSTALLED=$(rpm -q "$PKG" 2>/dev/null | sed -E "s/^${PKG}-//; s/\.aarch64$//" || true)
+if [ "$INSTALLED" = "$WANTED_VER" ]; then
+    echo "Installeret/opdateret: $(rpm -q "$PKG")"
+else
+    echo "FEJL: ${PKG} blev ikke installeret (rpm -q: ${INSTALLED:-ikke installeret}; ønsket: $WANTED_VER)." >&2
+    echo "Tjek at Udviklerværktøjer er aktiveret og kodeordet er sat." >&2
+    echo "Manuel fallback: devel-su rpm -Uvh --replacepkgs $TMP" >&2
+    exit 1
+fi
 echo "Færdig. Kør i terminalen:  nordr-kompas-diag scan"
 echo "Derefter:                 nordr-kompas-diag live --source auto --duration 15"
 echo "Ved problemer: kør scripts/on-device-check.sh (kopier-venlig rapport)."
