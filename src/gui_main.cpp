@@ -211,7 +211,8 @@ int main(int argc, char** argv) {
                  24, surf->h - 150, SDL_Color{0x8D, 0xA9, 0xC4, 255});
         // Kopier-knap nederst.
         const SDL_Rect btn = buttonRect(surf);
-        SDL_FillRect(surf, &btn, SDL_MapRGB(surf->format, copied ? 0x2E, 0x7D, 0x46 : 0xE2, 0x57, 0x4C));
+        SDL_FillRect(surf, &btn, copied ? SDL_MapRGB(surf->format, 0x2E, 0x7D, 0x46)
+                                        : SDL_MapRGB(surf->format, 0xE2, 0x57, 0x4C));
         drawText(surf, font, copied ? "KOPIERET!" : "KOPIER RAPPORT", btn.x + 20, btn.y + 14,
                  SDL_Color{0xFF, 0xFF, 0xFF, 255});
         SDL_UpdateWindowSurface(win);
