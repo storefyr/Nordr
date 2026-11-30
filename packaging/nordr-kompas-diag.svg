@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="86" height="86" viewBox="0 0 86 86">
+  <!-- Kompas-ikon: mørk blå baggrund, kompasrose, rød nål mod nord (op). -->
+  <rect width="86" height="86" rx="18" fill="#16222E"/>
+  <circle cx="43" cy="43" r="27" fill="none" stroke="#D8E6F3" stroke-width="3"/>
+  <circle cx="43" cy="43" r="21" fill="none" stroke="#3E5A78" stroke-width="1"/>
+  <polygon points="43,20 50,43 36,43" fill="#E2574C"/>
+  <polygon points="43,66 50,43 36,43" fill="#F2F6FA"/>
+  <circle cx="43" cy="43" r="3.5" fill="#D8E6F3"/>
+</svg>

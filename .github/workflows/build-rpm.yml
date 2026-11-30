@@ -76,10 +76,14 @@ jobs:
           echo "Validerer $RPM_FILE"
           rpm -qp --info "$RPM_FILE" | grep -q "Architecture: aarch64"
           rpm -qpl "$RPM_FILE" | grep -q "/usr/bin/nordr-kompas-diag"
+          rpm -qpl "$RPM_FILE" | grep -q "/usr/bin/nordr-kompas-diag-app"
+          rpm -qpl "$RPM_FILE" | grep -q "/usr/share/applications/nordr-kompas-diag.desktop"
+          rpm -qpl "$RPM_FILE" | grep -q "icons/hicolor/scalable/apps/nordr-kompas-diag.svg"
           rm -rf /tmp/rpmx && mkdir -p /tmp/rpmx && cd /tmp/rpmx
           rpm2cpio "$GITHUB_WORKSPACE/$RPM_FILE" | cpio -idm --quiet
           readelf -h /tmp/rpmx/usr/bin/nordr-kompas-diag | grep -q "Machine:.*AArch64"
-          echo "Validering OK: ægte aarch64-RPM med nordr-kompas-diag"
+          grep -q "Terminal=true" /tmp/rpmx/usr/share/applications/nordr-kompas-diag.desktop
+          echo "Validering OK: ægte aarch64-RPM med nordr-kompas-diag + app-ikon (desktop/ikon/wrapper)"
 
       - name: qemu-selftest af aarch64 nordr-kompas-diag (ingen hardware)
         run: |

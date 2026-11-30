@@ -9,7 +9,7 @@
 %define debug_package %{nil}
 
 Name:           nordr
-Version:        0.1.3
+Version:        0.1.4
 Release:        1
 Summary:        Kompasdiagnostik (magnetometer) til Jolla Phone 2026 / Sailfish OS
 License:        GPL-3.0-or-later
@@ -49,7 +49,17 @@ cmake --build build --parallel
 
 %install
 DESTDIR=%{buildroot} cmake --install build --prefix /usr
+# App-ikon i app-rækken: wrapper kører hele diagnostikken ved klik (Terminal=true).
+install -D -m 0755 packaging/nordr-kompas-diag-app \
+    %{buildroot}%{_bindir}/nordr-kompas-diag-app
+install -D -m 0644 packaging/nordr-kompas-diag.desktop \
+    %{buildroot}%{_datadir}/applications/nordr-kompas-diag.desktop
+install -D -m 0644 packaging/nordr-kompas-diag.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/nordr-kompas-diag.svg
 
 %files
 %license LICENSE
 %{_bindir}/nordr-kompas-diag
+%{_bindir}/nordr-kompas-diag-app
+%{_datadir}/applications/nordr-kompas-diag.desktop
+%{_datadir}/icons/hicolor/scalable/apps/nordr-kompas-diag.svg

@@ -42,8 +42,18 @@ kompasset i [Fastgrundr](https://github.com/storefyr/Fastgrundr) ikke kunne
 ## Brug på enheden
 
 ```sh
-# Én kommando i telefonens terminal (installerer seneste release-RPM):
+# Én kommando i telefonens terminal (installerer seneste release-RPM og kører
+# diagnostikken med det samme — ingen videre indtastning nødvendig):
 curl -fsSL https://raw.githubusercontent.com/storefyr/Nordr/main/scripts/install.sh | sh
+```
+
+Efter install ligger der et ikon **"Nordr kompasdiagnostik"** i app-rækken
+(`packaging/nordr-kompas-diag.desktop`, `Terminal=true`): et klik kører
+`selftest + scan + live + calibrate` automatisk i terminalen og viser rapporten
+— igen uden manuel kommandoindtastning. Kræver en terminal-app ( følger med
+Udviklerværktøjer).
+
+```sh
 # Installationen kører `devel-su rpm -Uvh --replacepkgs` (pkcon's polkit-auth
 # virker ikke i scripts) og verificerer bagefter med `rpm -q` — ved fejl står
 # der en manuel fallback-kommando.
@@ -114,7 +124,7 @@ RPM_BUILD_CMAKE_ARGS="-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/aarch64-cross.toolchain.
   ./tools/build_rpm.sh                          # version læses fra rpm/nordr.spec
 
 # Med Sailfish SDK:
-./tools/build_rpm.sh 0.1.3 SailfishOS-latest-aarch64
+./tools/build_rpm.sh 0.1.4 SailfishOS-latest-aarch64
 ```
 
 CI (`.github/workflows/build-rpm.yml`) gør det samme automatisk ved hver

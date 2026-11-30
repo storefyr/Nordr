@@ -154,6 +154,13 @@ else
     echo "Manuel fallback: devel-su rpm -Uvh --replacepkgs $TMP" >&2
     exit 1
 fi
-echo "Færdig. Kør i terminalen:  nordr-kompas-diag scan"
-echo "Derefter:                 nordr-kompas-diag live --source auto --duration 15"
-echo "Ved problemer: kør scripts/on-device-check.sh (kopier-venlig rapport)."
+# Kør diagnostikken MED DET SAMME — ingen manuel kommandoindtastning nødvendig.
+BIN="/usr/bin/nordr-kompas-diag"
+echo "Færdig — kører kompasdiagnostik nu (selftest + scan + live 10s) ..."
+echo
+"$BIN" selftest
+"$BIN" scan --log /tmp/nordr-scan.txt
+"$BIN" live --source auto --duration 10 --log /tmp/nordr-live.txt
+echo
+echo "App-ikonet 'Nordr kompasdiagnostik' i app-rækken kører samme diagnostik igen ved klik."
+echo "Ved problemer: scripts/on-device-check.sh (kopier-venlig rapport)."

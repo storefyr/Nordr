@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Nordr kompasdiagnostik
+GenericName=Kompasdiagnostik
+Comment=Kører kompasdiagnostik (selftest + scan + live + kalibrering) på Jolla Phone 2026 og viser rapporten i terminalen
+Exec=/usr/bin/nordr-kompas-diag-app
+Icon=nordr-kompas-diag
+Terminal=true
+Categories=Utility;Development;
+StartupNotify=false
