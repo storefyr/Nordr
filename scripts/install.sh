@@ -161,5 +161,5 @@ echo "Færdig — kører kompakt kompasdiagnostik-rapport nu ..."
 echo
 "$BIN" rapport
 echo
-echo "App-ikonet 'Nordr kompasdiagnostik' i app-rækken kører samme rapport igen ved klik."
+echo "App-ikonet 'Nordr kompasdiagnostik' i app-rækken viser samme rapport i et vindue ved klik."
 echo "Ved problemer: scripts/on-device-check.sh (kopier-venlig rapport)."

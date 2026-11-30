@@ -31,3 +31,16 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+
+set(ENV{PKG_CONFIG_SYSROOT_DIR} "${CROSS_SYSROOT}")
+set(ENV{PKG_CONFIG_LIBDIR} "${CROSS_SYSROOT}/usr/lib/aarch64-linux-gnu/pkgconfig:${CROSS_SYSROOT}/usr/share/pkgconfig:/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig")
+
+# Debian/Ubuntu placerer arkitekturspecifikke SDL2-headers i
+# <sysroot>/usr/include/aarch64-linux-gnu/SDL2 — uden for cross-gcc's egne
+# søgestier, så tilføj den eksplicit.
+set(CMAKE_CXX_FLAGS "-I${CROSS_SYSROOT}/usr/include/aarch64-linux-gnu")
+
+# libSDL2.so/libSDL2_ttf.so har DT_NEEDED på X11/Wayland/freetype m.fl., som
+# først findes på mål-enheden (Jolla) — tillad ubesatte symboler ved link.
+set(CMAKE_EXE_LINKER_FLAGS "-Wl,--allow-shlib-undefined")
+set(CMAKE_SHARED_LINKER_FLAGS "-Wl,--allow-shlib-undefined")

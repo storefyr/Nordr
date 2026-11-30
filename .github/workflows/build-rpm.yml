@@ -3,9 +3,10 @@
 #  som del af depotets livscyklus: hver push/PR til main bygger og validerer
 #  pakken; push til main publicerer desuden RPM'en på GitHub-releasen "latest".
 #
-#  Kører på en almindelig ubuntu-runner. Nordr har ingen biblioteksafhængigheder
-#  (libdbus dlopen'es ved køretid), så kun arm64 libc/libstdc++ hentes som
-#  .deb'er til qemu-selftesten.
+#  Kører på en almindelig ubuntu-runner. CLI'en har ingen afhængigheder
+#  (libdbus dlopen'es ved køretid); GUI'en (SDL2 + SDL2_ttf) cross-links mod
+#  arm64 SDL2/SDL2_ttf hentet som .deb'er til /opt/arm64-sysroot, præcis som
+#  Fastgrundr. libc/libstdc++ arm64 hentes til qemu-selftesten.
 # ============================================================================
 name: Build aarch64 RPM
 
@@ -33,7 +34,7 @@ jobs:
             rpm rpm2cpio cpio pkgconf cmake make git file binutils \
             qemu-user-static
 
-      - name: Hent arm64 køretidsbiblioteker som .deb'er og udpak til /opt/arm64-sysroot
+      - name: Hent arm64 SDL2/SDL2_ttf + køretidsbiblioteker som .deb'er til /opt/arm64-sysroot
         run: |
           sudo dpkg --add-architecture arm64
           CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")"
@@ -46,8 +47,10 @@ jobs:
             -o APT::Get::List-Cleanup=0
           mkdir -p /tmp/arm64-debs && cd /tmp/arm64-debs
           # apt-get download løser ingen afhængigheder — det er netop pointen:
-          # kun køretidsbibliotekerne til qemu-aarch64-selftesten.
-          apt-get download libc6:arm64 libstdc++6:arm64 libgcc-s1:arm64
+          # SDL2/SDL2_ttf til cross-link af GUI'en, libc/libstdc++ til qemu.
+          apt-get download libsdl2-2.0-0:arm64 libsdl2-dev:arm64 \
+            libsdl2-ttf-2.0-0:arm64 libsdl2-ttf-dev:arm64 libfreetype6:arm64 \
+            libc6:arm64 libstdc++6:arm64 libgcc-s1:arm64
           sudo mkdir -p /opt/arm64-sysroot
           for d in /tmp/arm64-debs/*.deb; do sudo dpkg -x "$d" /opt/arm64-sysroot; done
           # qemu-aarch64 slår broderen op under -L sysroot'et efter både
@@ -62,6 +65,12 @@ jobs:
           test -e /opt/arm64-sysroot/lib64/ld-linux-aarch64.so.1
           ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1
           ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/libstdc++.so.6
+          ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/libSDL2.so
+          ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/libSDL2_ttf.so
+          ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/pkgconfig/sdl2.pc
+          ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/pkgconfig/SDL2_ttf.pc
+          ls /opt/arm64-sysroot/usr/include/SDL2/SDL.h
+          ls /opt/arm64-sysroot/usr/include/SDL2/SDL_ttf.h
 
       - name: Byg aarch64-RPM (version fra rpm/nordr.spec)
         run: |
@@ -76,14 +85,16 @@ jobs:
           echo "Validerer $RPM_FILE"
           rpm -qp --info "$RPM_FILE" | grep -q "Architecture: aarch64"
           rpm -qpl "$RPM_FILE" | grep -q "/usr/bin/nordr-kompas-diag"
-          rpm -qpl "$RPM_FILE" | grep -q "/usr/bin/nordr-kompas-diag-app"
+          rpm -qpl "$RPM_FILE" | grep -q "/usr/bin/nordr-kompas-diag-gui"
           rpm -qpl "$RPM_FILE" | grep -q "/usr/share/applications/nordr-kompas-diag.desktop"
           rpm -qpl "$RPM_FILE" | grep -q "icons/hicolor/scalable/apps/nordr-kompas-diag.svg"
           rm -rf /tmp/rpmx && mkdir -p /tmp/rpmx && cd /tmp/rpmx
           rpm2cpio "$GITHUB_WORKSPACE/$RPM_FILE" | cpio -idm --quiet
           readelf -h /tmp/rpmx/usr/bin/nordr-kompas-diag | grep -q "Machine:.*AArch64"
-          grep -q "Terminal=true" /tmp/rpmx/usr/share/applications/nordr-kompas-diag.desktop
-          echo "Validering OK: ægte aarch64-RPM med nordr-kompas-diag + app-ikon (desktop/ikon/wrapper)"
+          readelf -h /tmp/rpmx/usr/bin/nordr-kompas-diag-gui | grep -q "Machine:.*AArch64"
+          grep -q "Terminal=false" /tmp/rpmx/usr/share/applications/nordr-kompas-diag.desktop
+          grep -q "nordr-kompas-diag-gui" /tmp/rpmx/usr/share/applications/nordr-kompas-diag.desktop
+          echo "Validering OK: ægte aarch64-RPM med CLI + GUI + app-ikon (desktop/ikon)"
 
       - name: qemu-selftest af aarch64 nordr-kompas-diag (ingen hardware)
         run: |

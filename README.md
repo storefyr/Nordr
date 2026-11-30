@@ -48,10 +48,12 @@ curl -fsSL https://raw.githubusercontent.com/storefyr/Nordr/main/scripts/install
 ```
 
 Efter install ligger der et ikon **"Nordr kompasdiagnostik"** i app-rækken
-(`packaging/nordr-kompas-diag.desktop`, `Terminal=true`): et klik kører
-`selftest + scan + live + calibrate` automatisk i terminalen og viser rapporten
-— igen uden manuel kommandoindtastning. Kræver en terminal-app ( følger med
-Udviklerværktøjer).
+(`packaging/nordr-kompas-diag.desktop` → `nordr-kompas-diag-gui`): et klik kører
+`rapport` (selftest + scan + live + kalibrering) i et SDL2-vindue
+(software-renderet, wl_shm — samme vej som Fastgrundr, ingen GPU) og viser den
+kompakte rapport på skærmen; tap lukker. Ingen terminal eller manuel
+kommandoindtastning nødvendig. (lipstick understøtter ikke `Terminal=true`,
+derfor en rigtig GUI.)
 
 ```sh
 # Installationen kører `devel-su rpm -Uvh --replacepkgs` (pkcon's polkit-auth
@@ -125,7 +127,7 @@ RPM_BUILD_CMAKE_ARGS="-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/aarch64-cross.toolchain.
   ./tools/build_rpm.sh                          # version læses fra rpm/nordr.spec
 
 # Med Sailfish SDK:
-./tools/build_rpm.sh 0.1.5 SailfishOS-latest-aarch64
+./tools/build_rpm.sh 0.1.6 SailfishOS-latest-aarch64
 ```
 
 CI (`.github/workflows/build-rpm.yml`) gør det samme automatisk ved hver
