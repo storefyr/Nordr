@@ -214,7 +214,7 @@ s_samples=$(grep -c "^\[live\]" "$LIVE_SENSORD_LOG" 2>/dev/null || true)
 i_kilde=$(grep -m1 "kilde=" "$LIVE_IIO_LOG" 2>/dev/null | sed -E 's/.*kilde=([a-z]+).*/\1/' || true)
 i_samples=$(grep -c "^\[live\]" "$LIVE_IIO_LOG" 2>/dev/null || true)
 cal_fit=$(grep -c "kugle-fit OK" "$CAL_LOG" 2>/dev/null || true)
-cal_center=$(sed -n 's/.*kugle-fit OK: center=(\([-0-9.e+,]*\)).*/\1/p' "$CAL_LOG" 2>/dev/null | tail -n 1)
+cal_center=$(sed -n 's/.*kugle-fit OK: center=(\([^)]*\)).*/\1/p' "$CAL_LOG" 2>/dev/null | tail -n 1)
 
 s1="OK ($INSTALLED)"; [ "$INSTALLED" = "$WANTED_VER" ] || s1="FEJL ($INSTALLED != $WANTED_VER)"
 if [ "$st_ok" -gt 0 ] && [ "$ST_EXIT" != "139" ]; then s2="OK (exit=$ST_EXIT)"; else s2="FEJL (exit=$ST_EXIT)"; fi

@@ -220,17 +220,30 @@ bool runSelfTest() {
         check(ok, "fil-replay", "3 prøver læst, EOF detekteret");
     }
 
-    // 7) graceful degradation: uden systembus skal sensord-kilden fejle pænt (false),
-    //    og iio mod en ikke-eksisterende rod skal også fejle pænt — aldrig crash.
+    // 7) graceful degradation: sensord må gerne svare (på telefonen findes der
+    //    en systembus og en magnetometer-node) ELLER fejle pænt (qemu/CI uden
+    //    bus) — må aldrig crashe; iio mod en ikke-eksisterende rod skal fejle pænt.
     {
         auto s = makeSensordSource("mag");
-        const bool sensordOk = s && !s->open();  // må gerne fejle — men ikke crashe
-        if (s) s->close();
+        bool sensordOk = false;
+        std::string detail;
+        if (s) {
+            if (s->open()) {
+                Sample tmp{};
+                (void)s->read(tmp, 200);  // må gerne time ud — lukkes igen med det samme
+                s->close();
+                sensordOk = true;
+                detail = "sensord tilgængelig — åbnet, læseforsøg, lukket uden crash";
+            } else {
+                s->close();
+                sensordOk = true;
+                detail = "sensord ikke tilgængelig — fejlede pænt uden crash";
+            }
+        }
         auto i = makeIioSource("in_mag", "/definitivt-ikke-eksisterende-rod");
         const bool iioOk = i && !i->open();
         if (i) i->close();
-        check(sensordOk && iioOk, "graceful-degradation",
-              "sensord/iio fejler pænt uden bus/sysfs (ingen crash)");
+        check(sensordOk && iioOk, "graceful-degradation", detail);
     }
 
     const bool pass = okCount == total;
