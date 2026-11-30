@@ -15,8 +15,8 @@
 #
 # Valgfrit argument = ønsket version (f.eks. "0.1.0") eller release-nr (f.eks. "1"):
 #   curl -fsSL .../scripts/on-device-check.sh | sh -s -- 0.1.0
-# Kørselstider kan justeres via miljøvariabler: LIVE_SECS (default 8),
-# CAL_SECS (default 6).
+# Kørselstider kan justeres via miljøvariabler: LIVE_SECS (default 3),
+# CAL_SECS (default 3) — 3 s rækker ved ~9 Hz sensord-rate (≥10 prøver).
 # ============================================================================
 set -u
 
@@ -30,8 +30,8 @@ PKG="nordr"
 BIN="/usr/bin/nordr-kompas-diag"
 TMP="${TMPDIR:-/tmp}/${PKG}-latest.aarch64.rpm"
 RAPPORT="/tmp/nordr-rapport.txt"
-LIVE_SECS="${LIVE_SECS:-8}"
-CAL_SECS="${CAL_SECS:-6}"
+LIVE_SECS="${LIVE_SECS:-3}"
+CAL_SECS="${CAL_SECS:-3}"
 SELF_URL="${NORDR_SELF_URL:-https://raw.githubusercontent.com/${REPO}/${BRANCH}/scripts/on-device-check.sh}"
 
 ST_LOG="/tmp/nordr-selftest.log"
