@@ -112,7 +112,13 @@ int main(int argc, char** argv) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
-            if (ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_FINGERDOWN) running = false;
+            if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_RESIZED)
+                surf = SDL_GetWindowSurface(win);
+            // Tap lukker KUN når rapporten er færdig — ellers ville et enkelt
+            // uheldigt tryk lukke appen midt i kørslen. (Kant-swipe lukker
+            // altid appen via lipstick — det er OS' egen gestus.)
+            if ((ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_FINGERDOWN) && childDone)
+                running = false;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
         }
         struct pollfd pfd { fds[0], POLLIN, 0 };
@@ -130,10 +136,7 @@ int main(int argc, char** argv) {
                 ::close(fds[0]);
             }
         }
-        if (childDone) {
-            int st = 0;
-            ::waitpid(pid, &st, WNOHANG);
-        }
+        // (child høstes efter løkken — se nedenfor)
 
         // Tegn: mørk baggrund, titel, seneste linjer der kan være, fodnote.
         SDL_FillRect(surf, nullptr, SDL_MapRGB(surf->format, 0x16, 0x22, 0x2E));
@@ -154,15 +157,20 @@ int main(int argc, char** argv) {
             drawText(surf, font, lines[i], 24, y, bad ? red : fg);
             y += lineH;
         }
-        drawText(surf, font, childDone ? "Faerdig — tap lukker" : "Koerer diagnostik ...",
+        drawText(surf, font, childDone ? "Færdig — tap lukker" : "Kører diagnostik ... (tap lukker når færdig)",
                  24, surf->h - 48, SDL_Color{0x8D, 0xA9, 0xC4, 255});
         SDL_UpdateWindowSurface(win);
         SDL_Delay(30);
     }
     if (!childDone) {
         ::kill(pid, SIGKILL);
-        ::waitpid(pid, nullptr, 0);
+        ::close(fds[0]);
     }
+    int st = 0;
+    ::waitpid(pid, &st, 0);
+    if (lines.empty())
+        lines.push_back("rapport gav ingen output (child exit=" +
+                        std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1) + ")");
     if (font) TTF_CloseFont(font);
     TTF_Quit();
     SDL_DestroyWindow(win);
