@@ -8,6 +8,9 @@ Icon=nordr-kompas-diag
 Terminal=false
 Categories=Utility;Development;
 StartupNotify=false
+# Hvert klik på ikonet skal starte en FRISK kørsel — ellers viser lipstick et
+# evt. allerede åbent (gammelt) vindue igen.
+X-Nemo-Single-Instance=no
 # Sailjail: sensord (kompas) kører på systembussen — kræver Sensors-rettighed
 # (ikke Location). Første klik kan spørge om godkendelse af rettigheden.
 [X-Sailjail]

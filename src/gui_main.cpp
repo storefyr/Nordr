@@ -16,6 +16,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -121,6 +122,13 @@ int main(int argc, char** argv) {
 
     std::vector<std::string> lines;
     std::string rest;
+    {
+        // Tidsstemplet start-overskrift adskiller denne kørsel fra evt. tidligere.
+        char tbuf[32] = {0};
+        const std::time_t now = std::time(nullptr);
+        std::strftime(tbuf, sizeof tbuf, "%Y-%m-%d %H:%M:%S", std::localtime(&now));
+        lines.push_back(std::string("== Nordr kørsel start ") + tbuf + " ==");
+    }
     bool childDone = false;
     bool doneNoted = false;
     bool copied = false;
