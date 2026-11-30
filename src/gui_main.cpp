@@ -64,19 +64,30 @@ void drawText(SDL_Surface* surf, TTF_Font* font, const std::string& text, int x,
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+    // Samme opstart som Fastgrundr's dual_path_smoke (virker på Jolla Phone 2026):
+    // tving Wayland-backend når WAYLAND_DISPLAY er sat — ellers probede SDL andre
+    // drivere og døde med "invalid handle: (nil)".
+    if (std::getenv("WAYLAND_DISPLAY") != nullptr)
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "wayland");
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
         std::fprintf(stderr, "[nordr-gui] SDL_Init fejlede: %s\n", SDL_GetError());
         return 1;
     }
     TTF_Init();
-    SDL_Window* win = SDL_CreateWindow("Nordr kompasdiagnostik", SDL_WINDOWPOS_CENTERED,
-                                       SDL_WINDOWPOS_CENTERED, 0, 0, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    constexpr int kWindowWidth = 540;   // portræt-format (som Fastgrundr)
+    constexpr int kWindowHeight = 960;
+    SDL_Window* win = SDL_CreateWindow("Nordr kompasdiagnostik", SDL_WINDOWPOS_UNDEFINED,
+                                       SDL_WINDOWPOS_UNDEFINED, kWindowWidth, kWindowHeight,
+                                       SDL_WINDOW_SHOWN);
     if (!win) {
         std::fprintf(stderr, "[nordr-gui] SDL_CreateWindow fejlede: %s\n", SDL_GetError());
         return 1;
     }
     SDL_Surface* surf = SDL_GetWindowSurface(win);
-    if (!surf) return 1;
+    if (!surf) {
+        std::fprintf(stderr, "[nordr-gui] SDL_GetWindowSurface fejlede: %s\n", SDL_GetError());
+        return 1;
+    }
 
     TTF_Font* font = nullptr;
     for (const char* p : {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -112,13 +123,11 @@ int main(int argc, char** argv) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
-            if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_RESIZED)
-                surf = SDL_GetWindowSurface(win);
-            // Tap lukker KUN når rapporten er færdig — ellers ville et enkelt
-            // uheldigt tryk lukke appen midt i kørslen. (Kant-swipe lukker
-            // altid appen via lipstick — det er OS' egen gestus.)
-            if ((ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_FINGERDOWN) && childDone)
-                running = false;
+            if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
+                surf = SDL_GetWindowSurface(win);  // genhent ved resize (som Fastgrundr)
+            // Touch/mouse IGNORERES helt — appen lukkes kun via lipsticks
+            // kant-swipe (SDL_QUIT) eller ESC. Så kan et tryk aldrig crashe
+            // eller lukke appen midt i en kørsel.
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
         }
         struct pollfd pfd { fds[0], POLLIN, 0 };
@@ -157,7 +166,7 @@ int main(int argc, char** argv) {
             drawText(surf, font, lines[i], 24, y, bad ? red : fg);
             y += lineH;
         }
-        drawText(surf, font, childDone ? "Færdig — tap lukker" : "Kører diagnostik ... (tap lukker når færdig)",
+        drawText(surf, font, childDone ? "Færdig — luk med kant-swipe" : "Kører diagnostik ...",
                  24, surf->h - 48, SDL_Color{0x8D, 0xA9, 0xC4, 255});
         SDL_UpdateWindowSurface(win);
         SDL_Delay(30);
