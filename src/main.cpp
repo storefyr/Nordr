@@ -31,7 +31,7 @@ void usage() {
     std::fprintf(stderr,
                  "Nordr — kompasdiagnostik til Jolla Phone 2026\n"
                  "Brug:\n"
-                 "  nordr-kompas-diag scan\n"
+                 "  nordr-kompas-diag scan [--log STI]\n"
                  "  nordr-kompas-diag live [--source auto|sensord|iio|evdev|file:STI]\n"
                  "                         [--accel-source auto|sensord|iio|none]\n"
                  "                         [--device /dev/input/eventN] [--loop]\n"
@@ -54,7 +54,20 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
 
     if (cmd == "selftest") return nordr::runSelfTest() ? 0 : 1;
-    if (cmd == "scan") return nordr::runScan();
+    if (cmd == "scan") {
+        std::string logPath;
+        for (int i = 2; i < argc; ++i) {
+            const std::string a = argv[i];
+            if (a == "--log" && i + 1 < argc) logPath = argv[++i];
+            else if (a == "--help" || a == "-h") { usage(); return 0; }
+            else {
+                std::fprintf(stderr, "Ukendt argument for scan: %s (kun --log STI)\n", a.c_str());
+                usage();
+                return 2;
+            }
+        }
+        return nordr::runScan(logPath);
+    }
 
     if (cmd == "live" || cmd == "calibrate") {
         nordr::LiveOpts o;

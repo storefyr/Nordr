@@ -5,8 +5,12 @@
 // ============================================================================
 #pragma once
 
+#include <string>
+
 namespace nordr {
 
-int runScan();
+// --log STI er valgfri: samme rapport gemmes også i filen (til kopiering
+// ind i en issue fra telefonen).
+int runScan(const std::string& logPath = "");
 
 }  // namespace nordr

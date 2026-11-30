@@ -16,14 +16,29 @@
 namespace nordr {
 namespace {
 
+FILE* g_scanLogFile = nullptr;
+
 void scanLog(const std::string& msg) {
     std::fprintf(stderr, "[nordr-scan] %s\n", msg.c_str());
     std::fflush(stderr);
+    if (g_scanLogFile) {
+        std::fprintf(g_scanLogFile, "[nordr-scan] %s\n", msg.c_str());
+        std::fflush(g_scanLogFile);
+    }
 }
 
 }  // namespace
 
-int runScan() {
+int runScan(const std::string& logPath) {
+    if (!logPath.empty()) {
+        g_scanLogFile = std::fopen(logPath.c_str(), "a");
+        if (!g_scanLogFile) {
+            log("WARN", "kunne ikke åbne scan-logfil " + logPath);
+        } else {
+            std::fprintf(g_scanLogFile, "# nordr-kompas-diag scan — %s\n", "kørsel");
+            std::fflush(g_scanLogFile);
+        }
+    }
     scanLog("miljø: uid=" + std::to_string(::getuid()) + " euid=" + std::to_string(::geteuid()) +
             " systembus_socket=" + std::string(exists("/run/dbus/system_bus_socket") ? "ja" : "NEJ") +
             " /dev/input=" + std::string(exists("/dev/input") ? "ja" : "NEJ") +
@@ -113,6 +128,11 @@ int runScan() {
     }
     if (!any) scanLog("ADVARSEL: ingen kompas-kilde fundet — kør som root/devel-su eller tjek sailjail-rettigheder");
     scanLog("næste skridt: `nordr-kompas-diag live --source auto --duration 15`");
+    if (g_scanLogFile) {
+        std::fclose(g_scanLogFile);
+        g_scanLogFile = nullptr;
+        log("INFO", "scan-rapport også gemt i " + logPath);
+    }
     return any ? 0 : 1;
 }
 

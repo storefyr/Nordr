@@ -46,6 +46,7 @@ kompasset i [Fastgrundr](https://github.com/storefyr/Fastgrundr) ikke kunne
 curl -fsSL https://raw.githubusercontent.com/storefyr/Nordr/main/scripts/install.sh | sh
 
 nordr-kompas-diag scan                                    # hvad findes der?
+nordr-kompas-diag scan --log /tmp/nordr-scan-rapport.txt  # gem også rapporten i en fil
 nordr-kompas-diag live --source auto --duration 15        # rå data, auto-kilde
 nordr-kompas-diag live --source sensord --duration 15     # kun sensord
 nordr-kompas-diag live --source iio --duration 15         # kun IIO
