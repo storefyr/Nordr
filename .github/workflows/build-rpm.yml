@@ -1,0 +1,110 @@
+# ============================================================================
+#  build-rpm.yml — automatisk aarch64-RPM-bygning af Nordr (kompasdiagnostik)
+#  som del af depotets livscyklus: hver push/PR til main bygger og validerer
+#  pakken; push til main publicerer desuden RPM'en på GitHub-releasen "latest".
+#
+#  Kører på en almindelig ubuntu-runner. Nordr har ingen biblioteksafhængigheder
+#  (libdbus dlopen'es ved køretid), så kun arm64 libc/libstdc++ hentes som
+#  .deb'er til qemu-selftesten.
+# ============================================================================
+name: Build aarch64 RPM
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write   # tillad publicering på release
+
+jobs:
+  build-rpm:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Hent depotet
+        uses: actions/checkout@v4
+
+      - name: Installer amd64 byggeværktøjer (cross-gcc, rpm, cmake m.fl.)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+            rpm rpm2cpio cpio pkgconf cmake make git file binutils \
+            qemu-user-static
+
+      - name: Hent arm64 køretidsbiblioteker som .deb'er og udpak til /opt/arm64-sysroot
+        run: |
+          sudo dpkg --add-architecture arm64
+          CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+          # Kun arm64-indekset, isoleret (List-Cleanup=0 bevarer amd64-indekserne).
+          echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports $CODENAME main universe" \
+            | sudo tee /etc/apt/sources.list.d/arm64-ports.list
+          sudo apt-get update \
+            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/arm64-ports.list \
+            -o Dir::Etc::sourceparts=- \
+            -o APT::Get::List-Cleanup=0
+          mkdir -p /tmp/arm64-debs && cd /tmp/arm64-debs
+          # apt-get download løser ingen afhængigheder — det er netop pointen:
+          # kun køretidsbibliotekerne til qemu-aarch64-selftesten.
+          apt-get download libc6:arm64 libstdc++6:arm64 libgcc-s1:arm64
+          sudo mkdir -p /opt/arm64-sysroot
+          for d in /tmp/arm64-debs/*.deb; do sudo dpkg -x "$d" /opt/arm64-sysroot; done
+          # qemu-aarch64 slår broderen op under -L sysroot'et efter både
+          # /lib/ld-linux-aarch64.so.1 og /lib64/... — symlinks skal have
+          # RELATIVE targets, og målet skal findes inde i sysroot'et.
+          sudo mkdir -p /opt/arm64-sysroot/lib /opt/arm64-sysroot/lib64
+          sudo ln -sf ../usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1 \
+            /opt/arm64-sysroot/lib/ld-linux-aarch64.so.1
+          sudo ln -sf ../usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1 \
+            /opt/arm64-sysroot/lib64/ld-linux-aarch64.so.1
+          test -e /opt/arm64-sysroot/lib/ld-linux-aarch64.so.1
+          test -e /opt/arm64-sysroot/lib64/ld-linux-aarch64.so.1
+          ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1
+          ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/libstdc++.so.6
+
+      - name: Byg aarch64-RPM (version fra rpm/nordr.spec)
+        run: |
+          VERSION="$(sed -n 's/^Version:[[:space:]]*//p' rpm/nordr.spec | head -n 1)"
+          echo "Bygger version $VERSION"
+          RPM_BUILD_CMAKE_ARGS="-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/aarch64-cross.toolchain.cmake" \
+            ./tools/build_rpm.sh "$VERSION"
+
+      - name: Valider RPM (arkitektur + ELF-maskine + binær)
+        run: |
+          RPM_FILE="$(ls -t build/*.aarch64.rpm | head -n 1)"
+          echo "Validerer $RPM_FILE"
+          rpm -qp --info "$RPM_FILE" | grep -q "Architecture: aarch64"
+          rpm -qpl "$RPM_FILE" | grep -q "/usr/bin/nordr-kompas-diag"
+          rm -rf /tmp/rpmx && mkdir -p /tmp/rpmx && cd /tmp/rpmx
+          rpm2cpio "$GITHUB_WORKSPACE/$RPM_FILE" | cpio -idm --quiet
+          readelf -h /tmp/rpmx/usr/bin/nordr-kompas-diag | grep -q "Machine:.*AArch64"
+          echo "Validering OK: ægte aarch64-RPM med nordr-kompas-diag"
+
+      - name: qemu-selftest af aarch64 nordr-kompas-diag (ingen hardware)
+        run: |
+          # Selftesten kører syntetiske scenarier (heading, tilt, kugle-fit,
+          # fil-replay) — ingen sensord/evdev nødvendig; uden systembus fejler
+          # sensord-kilden pænt (graceful) og tæller som OK.
+          qemu-aarch64-static -L /opt/arm64-sysroot \
+            /tmp/rpmx/usr/bin/nordr-kompas-diag selftest 2>&1 | tee /tmp/qemu-selftest.log
+          grep -q "\[nordr-selftest\] OK" /tmp/qemu-selftest.log
+
+      - name: Upload byggeartefakt (alle PRs/pushes)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nordr-aarch64-rpm
+          path: build/*.aarch64.rpm
+          retention-days: 30
+
+      - name: Publicer RPM på release "latest" (kun ved push til main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create latest \
+              --title "nordr — seneste build" \
+              --notes "Automatisk bygget fra commit ${GITHUB_SHA} — aarch64-RPM til Jolla Phone 2026" \
+              build/*.aarch64.rpm \
+              --repo "$GITHUB_REPOSITORY" \
+            || gh release upload latest build/*.aarch64.rpm --clobber --repo "$GITHUB_REPOSITORY"
