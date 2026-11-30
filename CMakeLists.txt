@@ -35,23 +35,65 @@ target_link_libraries(nordr-kompas-diag PRIVATE ${CMAKE_DL_LIBS})
 install(TARGETS nordr-kompas-diag RUNTIME DESTINATION bin)
 
 # GUI-variant til app-ikonet (lipstick understøtter ikke Terminal=true).
-# Bygges kun når pkg-config finder sdl2 + SDL2_ttf (CI cross-build gør;
-# lokalt uden SDL2 springes den over, CLI bygges altid).
+# SDL2 findes via pkg-config når muligt, ellers direkte i sysrootet
+# (cross-build i CI: CROSS_SYSROOT, default /opt/arm64-sysroot — samme
+# arm64-debs som Fastgrundr). SDL2_ttf linkes direkte (dens .pc trækker
+# freetype2.pc med, som ikke ligger i sysrootet). Lokalt uden SDL2 springes
+# GUI'en over; CLI bygges altid.
+if(NOT DEFINED CROSS_SYSROOT)
+  set(CROSS_SYSROOT "$ENV{CROSS_SYSROOT}")
+endif()
+if(NOT CROSS_SYSROOT)
+  set(CROSS_SYSROOT "/opt/arm64-sysroot")
+endif()
+set(NORDR_SDL_HINTS
+  "${CROSS_SYSROOT}/usr/include/SDL2"
+  "${CROSS_SYSROOT}/usr/include/aarch64-linux-gnu/SDL2"
+  "${CROSS_SYSROOT}/usr/lib/aarch64-linux-gnu")
+
 find_package(PkgConfig QUIET)
 if(PKG_CONFIG_FOUND)
-  pkg_check_modules(SDL2 QUIET sdl2)
-  pkg_check_modules(SDL2TTF QUIET SDL2_ttf)
+  pkg_check_modules(SDL2PC QUIET sdl2)
 endif()
-if(SDL2_FOUND AND SDL2TTF_FOUND)
+find_path(SDL2_INCLUDE_DIR NAMES SDL.h PATHS ${NORDR_SDL_HINTS})
+find_library(SDL2_LIBRARY NAMES SDL2 PATHS ${NORDR_SDL_HINTS})
+find_path(SDL2TTF_INCLUDE_DIR NAMES SDL_ttf.h PATHS ${NORDR_SDL_HINTS})
+find_library(SDL2TTF_LIBRARY NAMES SDL2_ttf PATHS ${NORDR_SDL_HINTS})
+if(NOT SDL2_INCLUDE_DIR)
+  find_path(SDL2_INCLUDE_DIR NAMES SDL.h)
+endif()
+if(NOT SDL2_LIBRARY)
+  find_library(SDL2_LIBRARY NAMES SDL2)
+endif()
+if(NOT SDL2TTF_INCLUDE_DIR)
+  find_path(SDL2TTF_INCLUDE_DIR NAMES SDL_ttf.h)
+endif()
+if(NOT SDL2TTF_LIBRARY)
+  find_library(SDL2TTF_LIBRARY NAMES SDL2_ttf)
+endif()
+
+if(SDL2PC_FOUND)
+  set(NORDR_SDL2_INC ${SDL2PC_INCLUDE_DIRS})
+  set(NORDR_SDL2_LIBS ${SDL2PC_LIBRARIES})
+  set(NORDR_SDL2_LIBDIRS ${SDL2PC_LIBRARY_DIRS})
+elseif(SDL2_INCLUDE_DIR AND SDL2_LIBRARY)
+  set(NORDR_SDL2_INC ${SDL2_INCLUDE_DIR})
+  set(NORDR_SDL2_LIBS ${SDL2_LIBRARY})
+  set(NORDR_SDL2_LIBDIRS "")
+endif()
+
+if(NORDR_SDL2_INC AND NORDR_SDL2_LIBS AND SDL2TTF_INCLUDE_DIR AND SDL2TTF_LIBRARY)
   add_executable(nordr-kompas-diag-gui src/gui_main.cpp)
-  target_include_directories(nordr-kompas-diag-gui PRIVATE ${SDL2_INCLUDE_DIRS} ${SDL2TTF_INCLUDE_DIRS})
-  target_link_directories(nordr-kompas-diag-gui PRIVATE ${SDL2_LIBRARY_DIRS} ${SDL2TTF_LIBRARY_DIRS})
-  target_link_libraries(nordr-kompas-diag-gui PRIVATE ${SDL2_LIBRARIES} ${SDL2TTF_LIBRARIES})
+  target_include_directories(nordr-kompas-diag-gui PRIVATE ${NORDR_SDL2_INC} ${SDL2TTF_INCLUDE_DIR})
+  if(NORDR_SDL2_LIBDIRS)
+    target_link_directories(nordr-kompas-diag-gui PRIVATE ${NORDR_SDL2_LIBDIRS})
+  endif()
+  target_link_libraries(nordr-kompas-diag-gui PRIVATE ${NORDR_SDL2_LIBS} ${SDL2TTF_LIBRARY})
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(nordr-kompas-diag-gui PRIVATE -Wall -Wextra)
   endif()
   install(TARGETS nordr-kompas-diag-gui RUNTIME DESTINATION bin)
   message(STATUS "nordr-kompas-diag-gui bygges (SDL2 + SDL2_ttf fundet)")
 else()
-  message(STATUS "sdl2/SDL2_ttf ikke fundet via pkg-config — bygger kun CLI (nordr-kompas-diag)")
+  message(STATUS "SDL2/SDL2_ttf ikke fundet — bygger kun CLI (nordr-kompas-diag)")
 endif()
