@@ -8,6 +8,7 @@
 //                           [--device /dev/input/eventN] [--loop]
 //                           [--duration SEK] [--hz HZ] [--offset DEG] [--log STI]
 //    nordr-kompas-diag calibrate [--source ...] [--duration SEK] [--log STI]
+//    nordr-kompas-diag offset [DEG]     (vis eller gem nål-offset persistent)
 //    nordr-kompas-diag selftest
 //
 //  Dette er IKKE en kompas-app — det er et diagnostikværktøj, der viser præcis
@@ -40,8 +41,11 @@ void usage() {
                  "                         [--offset DEG] [--log STI]\n"
                  "  nordr-kompas-diag calibrate [--source auto|sensord|iio|evdev|file:STI]\n"
                  "                              [--duration SEK (default 20)]\n"
+                 "  nordr-kompas-diag offset [DEG]    # vis eller gem nål-offset\n"
+                 "                                    # (i ~/.config/nordr/heading-offset)\n"
                  "  nordr-kompas-diag selftest\n"
-                 "Miljø: NORDR_HEADING_OFFSET (grader, nål-kalibrering pr. enhed),\n"
+                 "Miljø: NORDR_HEADING_OFFSET (grader, nål-kalibrering pr. enhed;\n"
+                 "         fallback: ~/.config/nordr/heading-offset),\n"
                  "       NORDR_IIO_ROOT (sti til iio-devices, default /sys/bus/iio/devices)\n");
 }
 
@@ -56,6 +60,15 @@ int main(int argc, char** argv) {
 
     if (cmd == "selftest") return nordr::runSelfTest() ? 0 : 1;
     if (cmd == "rapport") return nordr::runRapport();
+    if (cmd == "offset") {
+        std::string a;
+        for (int i = 2; i < argc; ++i) {
+            const std::string x = argv[i];
+            if (x == "--help" || x == "-h") { usage(); return 0; }
+            if (!x.empty() && x[0] != '-') a = x;
+        }
+        return nordr::runOffset(a);
+    }
     if (cmd == "scan") {
         std::string logPath;
         for (int i = 2; i < argc; ++i) {

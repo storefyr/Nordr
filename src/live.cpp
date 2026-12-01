@@ -10,6 +10,7 @@
 #include "live.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 #include <vector>
 
 #include <signal.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "common.hpp"
@@ -32,13 +34,55 @@ namespace {
 volatile sig_atomic_t g_stop = 0;
 void onStop(int) { g_stop = 1; }
 
-double envOffset() {
-    if (const char* e = ::getenv("NORDR_HEADING_OFFSET"))
+// Offset-rækkefølge: --offset flag > NORDR_HEADING_OFFSET > ~/.config/nordr/heading-offset.
+double envOffset(std::string* srcOut = nullptr) {
+    if (const char* e = ::getenv("NORDR_HEADING_OFFSET")) {
+        if (srcOut) *srcOut = "env NORDR_HEADING_OFFSET";
         return std::atof(e);
+    }
+    if (const char* h = ::getenv("HOME")) {
+        double v = 0.0;
+        if (readFileDouble(std::string(h) + "/.config/nordr/heading-offset", v)) {
+            if (srcOut) *srcOut = "fil ~/.config/nordr/heading-offset";
+            return v;
+        }
+    }
+    if (srcOut) *srcOut = "ingen (0)";
     return 0.0;
 }
 
 }  // namespace
+
+int runOffset(const std::string& arg) {
+    const char* home = ::getenv("HOME");
+    if (home == nullptr) {
+        log("FATAL", "HOME er ikke sat");
+        return 1;
+    }
+    const std::string cfg = std::string(home) + "/.config";
+    const std::string dir = cfg + "/nordr";
+    const std::string file = dir + "/heading-offset";
+    if (arg.empty()) {
+        std::string src;
+        const double v = envOffset(&src);
+        log("INFO", "effektiv heading-offset=" + std::to_string(v) + " grader (kilde: " + src + ")");
+        return 0;
+    }
+    const double v = norm360(std::atof(arg.c_str()));
+    ::mkdir(cfg.c_str(), 0755);
+    if (::mkdir(dir.c_str(), 0755) != 0 && errno != EEXIST) {
+        log("FATAL", std::string("kunne ikke oprette ") + dir + ": " + std::strerror(errno));
+        return 1;
+    }
+    if (FILE* f = std::fopen(file.c_str(), "w")) {
+        std::fprintf(f, "%.3f\n", v);
+        std::fclose(f);
+        log("INFO", "heading-offset sat til " + std::to_string(v) + " grader, gemt i " + file);
+        return 0;
+    }
+    log("FATAL", "kunne ikke skrive " + file);
+    return 1;
+}
 
 std::unique_ptr<IVecSource> makeMagSource(const LiveOpts& o) {
     const std::string& s = o.source;
@@ -123,10 +167,17 @@ int runLive(const LiveOpts& o) {
         return 2;
     }
     auto asrc = makeAccelSource(o);
-    const double offset = o.offsetDeg != 0.0 ? o.offsetDeg : envOffset();
+    std::string offSrc;
+    double offset = 0.0;
+    if (o.offsetDeg != 0.0) {
+        offset = o.offsetDeg;
+        offSrc = "--offset";
+    } else {
+        offset = envOffset(&offSrc);
+    }
     log("INFO", "kilde=" + src->name() + " detalje=" + src->detail() +
                     (asrc ? " accel=" + asrc->name() + "/" + asrc->detail() : " accel=ingen") +
-                    " offset=" + std::to_string(offset) + " grader");
+                    " offset=" + std::to_string(offset) + " grader (" + offSrc + ")");
 
     FILE* logFile = nullptr;
     if (!o.logPath.empty()) {
@@ -145,6 +196,8 @@ int runLive(const LiveOpts& o) {
     double lastPrint = 0.0;
     double lastSampleT = 0.0;
     double hz = 0.0;
+    double lastTilt = 0.0;
+    int lastTiltValid = 0;
     AxisStats sx, sy, sz, sB;
     Vec3 g{};  // seneste tyngdekraft (rå accel)
     bool haveG = false;
@@ -194,6 +247,8 @@ int runLive(const LiveOpts& o) {
         double tilt = 0.0;
         int tiltValid = 0;
         if (haveG) tiltValid = tiltHeadingDeg(s.v, g, offset, tilt) ? 1 : 0;
+        lastTilt = tilt;
+        lastTiltValid = tiltValid;
         const double now = nowSec();
         if (o.printHz > 0.0 && now - lastPrint >= 1.0 / o.printHz) {
             lastPrint = now;
@@ -221,6 +276,14 @@ int runLive(const LiveOpts& o) {
                   secs > 0 ? n / secs : 0.0, sB.mean(), sB.stddev(), sB.min, sB.max, sx.min, sy.min,
                   sz.min, sx.max, sy.max, sz.max, offset);
     emit("", m);
+    if (lastTiltValid) {
+        char s[256];
+        std::snprintf(s, sizeof s,
+                      "[live-slut] nål-forslag: peg toppen mod magnetisk nord og kør "
+                      "`nordr-kompas-diag offset %.1f` (nu tilt=%.1f)",
+                      norm360(360.0 - lastTilt), lastTilt);
+        emit("", s);
+    }
     if (logFile) std::fclose(logFile);
     return 0;
 }
@@ -283,8 +346,10 @@ int runCalibrate(const LiveOpts& o) {
         "blødjern (ellipse) — så sammenlign med sensord's egen kalibrerede property i `scan`");
     log("INFO",
         "[cal] nål-kalibrering: peg skærm-toppen mod magnetisk nord, kør "
-        "`nordr-kompas-diag live --duration 5`, læs h0, og sæt NORDR_HEADING_OFFSET = "
-        "(360 - h0) mod 360");
+        "`nordr-kompas-diag live --duration 5`, læs tilt, og gem med "
+        "`nordr-kompas-diag offset <(360 - tilt) mod 360>` "
+        "(alternativt env NORDR_HEADING_OFFSET; gemmes ellers i "
+        "~/.config/nordr/heading-offset)");
     return 0;
 }
 

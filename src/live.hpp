@@ -30,4 +30,8 @@ std::unique_ptr<IVecSource> makeAccelSource(const LiveOpts& o);
 int runLive(const LiveOpts& o);
 int runCalibrate(const LiveOpts& o);
 
+// "offset [DEG]": uden argument viser effektiv heading-offset og kilde;
+// med DEG gemmes offset i ~/.config/nordr/heading-offset (norm360).
+int runOffset(const std::string& arg);
+
 }  // namespace nordr
